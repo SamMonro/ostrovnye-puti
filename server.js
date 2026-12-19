@@ -1,5 +1,5 @@
 const express=require('express'),http=require('http'),{Server}=require('socket.io');
-const app=express();app.use(express.static('public'));
+const app=express();app.get('/',(q,r)=>r.sendFile(__dirname+'/index.html'));
 const srv=http.createServer(app),io=new Server(srv);
 const N=['Айва','Бриз','Волна','Гавань','Дюна','Ель','Жемчуг','Закат','Исток','Коралл','Лагуна','Маяк','Нептун'];
 const X=[[90,90],[300,60],[520,100],[760,70],[900,200],[170,250],[400,260],[640,270],[860,380],[110,430],[330,470],[560,480],[780,530]];
