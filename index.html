@@ -1,0 +1,140 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b2a3c"><title>Островные пути</title>
+<style>
+:root{--bg:#0b2a3c;--p:#133d56;--t:#eaf4f8;--m:#8fb3c4;--ac:#ffb703}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--t);font:15px/1.3 system-ui,sans-serif;overscroll-behavior:none}
+h1,h3{font-family:Georgia,serif;margin:.2em 0}
+[hidden]{display:none!important}
+#lobby{max-width:420px;margin:0 auto;padding:12vh 20px;display:grid;gap:12px}
+#lobby h1{font-size:42px;color:var(--ac);line-height:1}
+input,button{font:inherit;border-radius:12px;border:0;padding:13px 14px}
+input{background:var(--p);color:var(--t);width:100%}
+button{background:var(--ac);color:#1a1200;font-weight:700}
+button:disabled{opacity:.35}
+.row{display:flex;gap:8px}#er{color:#ff8a8a;min-height:1.3em}
+#game{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#top{display:flex;gap:6px;padding:6px;overflow-x:auto}
+.pl{flex:1;min-width:92px;background:var(--p);border-radius:10px;padding:6px 8px;border:2px solid transparent;font-size:12px;position:relative}
+.pl i{position:absolute;right:8px;top:8px;width:11px;height:11px;border-radius:50%;border:1px solid #fff8}
+.pl b{display:block;font-size:13px}.pl span{color:var(--m)}
+.pl.on{border-color:var(--ac);animation:pulse 1.6s infinite}.pl.off{opacity:.5}
+@keyframes pulse{50%{box-shadow:0 0 12px var(--ac)}}
+#map{flex:1;min-height:0;width:100%;background:radial-gradient(circle at 50% 40%,#17506f,#0b2a3c 78%)}
+.isl{fill:#f4e7c5;stroke:#c9a66b;stroke-width:5}
+.nm{fill:var(--t);font:700 28px system-ui;text-anchor:middle;paint-order:stroke;stroke:#0b2a3c;stroke-width:6px}
+.pop{animation:pop .4s both}@keyframes pop{from{stroke-width:0;opacity:0}}
+.fl{fill:var(--ac);font:800 44px system-ui;text-anchor:middle;stroke:#0b2a3c;stroke-width:5px;paint-order:stroke;animation:fl 1.6s both}
+@keyframes fl{to{opacity:0;transform:translateY(-50px)}}
+#mid{display:flex;gap:6px;padding:6px;align-items:center}
+.card{width:44px;height:62px;border-radius:8px;border:2px solid #fff3;display:grid;place-items:center;font-size:22px;color:#fff;opacity:.55;flex:none}
+.card.ok{opacity:1;box-shadow:0 0 0 2px var(--ac)}.deck{background:#2a5470;font-size:14px}
+#mid button{padding:9px 6px;font-size:13px;flex:1}
+#hand{display:flex;gap:6px;padding:0 6px 6px}
+.chip{flex:1;height:54px;border-radius:10px;display:grid;place-items:center;font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 3px #0008}.chip.z{opacity:.3}
+#bar{padding:8px 10px;background:var(--p);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.fly{position:fixed;z-index:9;border-radius:8px;pointer-events:none}
+#sheet{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:5}
+.box{background:var(--p);width:100%;max-height:80dvh;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;display:grid;gap:10px}
+.cb{color:#fff;text-shadow:0 1px 3px #000a}
+.t{display:flex;gap:8px;align-items:center;background:#0b2a3c;border-radius:10px;padding:10px}.t input{width:auto}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-90px);background:var(--ac);color:#1a1200;font-weight:700;padding:10px 16px;border-radius:20px;transition:.3s;z-index:20;max-width:90vw;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.pl.on,.pop,.fl{animation:none}}
+</style></head><body>
+<div id="lobby"><h1>Островные пути</h1>
+<p>Собирайте карты, прокладывайте паромные маршруты и связывайте острова по билетам. 2–4 игрока.</p>
+<input id="nm" placeholder="Ваше имя" maxlength="12">
+<button id="mk">Создать стол</button>
+<div class="row"><input id="cd" placeholder="Код стола" maxlength="4" autocapitalize="characters"><button id="jn">Войти</button></div>
+<div id="er"></div></div>
+<div id="game" hidden><div id="top"></div><svg id="map" viewBox="0 0 1000 600"></svg>
+<div id="mid"></div><div id="hand"></div><div id="bar"></div></div>
+<div id="sheet" hidden></div><div id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const sock=io(),$=s=>document.querySelector(s),act=a=>sock.emit('act',a);
+const tok=localStorage.tok||(localStorage.tok=Math.random().toString(36).slice(2));
+const C=['#e5484d','#3e8ef7','#30a46c','#f5b72c','#8e4ec6'],PC=['#1d3557','#f1faee','#fb8500','#2ec4b6'];
+const CN=['Красный','Синий','Зелёный','Жёлтый','Фиолетовый','Универсал'];
+const J='linear-gradient(135deg,#e5484d,#f5b72c,#30a46c,#3e8ef7,#8e4ec6)',cc=c=>c>4?J:C[c];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let S,M,seen=null,prevTurn=-1,sk=null,ov=0;
+const toast=t=>{const e=$('#toast');e.textContent=t;e.className='show';clearTimeout(toast.h);toast.h=setTimeout(()=>e.className='',2400)};
+const sheet=(k,h)=>{sk=k;$('#sheet').innerHTML='<div class="box">'+h+'</div>';$('#sheet').hidden=0};
+const close=()=>{sk=null;$('#sheet').hidden=1};
+const join=code=>{const name=$('#nm').value.trim()||localStorage.nm||'Игрок';localStorage.nm=name;sock.emit('join',{code,name,tok})};
+sock.on('connect',()=>{if(localStorage.code)sock.emit('join',{code:localStorage.code,name:localStorage.nm,tok})});
+sock.on('map',m=>M=m);
+sock.on('err',m=>{localStorage.removeItem('code');S=null;$('#er').textContent=m;$('#lobby').hidden=0;$('#game').hidden=1});
+sock.on('s',s=>{S=s;localStorage.code=s.code;draw()});
+$('#mk').onclick=()=>join('');$('#jn').onclick=()=>join($('#cd').value.trim());
+const mine=()=>S.on&&!S.over&&S.turn==S.me&&!S.pend;
+function fly(a,b,bg){const A=a.getBoundingClientRect(),B=b.getBoundingClientRect(),d=document.createElement('div');d.className='fly';
+  d.style.cssText=`left:${A.left}px;top:${A.top}px;width:${A.width}px;height:${A.height}px;background:${bg}`;document.body.append(d);
+  d.animate([{transform:'none'},{transform:`translate(${B.left-A.left}px,${B.top-A.top}px) scale(.5) rotate(14deg)`,opacity:.6}],{duration:650,easing:'cubic-bezier(.3,.7,.3,1)'}).onfinish=()=>d.remove()}
+function draw(){
+  $('#lobby').hidden=1;$('#game').hidden=0;
+  const{N,X,RT,PT}=M,e=S.ev,fresh=seen!=null&&e.n>seen;seen=e.n;
+  $('#top').innerHTML=S.pl.map((p,k)=>`<div class="pl${S.on&&!S.over&&S.turn==k?' on':''}${p.off?' off':''}" data-p="${k}"><i style="background:${PC[k]}"></i><b>${esc(p.name)}</b><span>${S.over?p.fin:p.score} очк · ⛴${p.boats} · ${p.cards} карт</span></div>`).join('');
+  let h='',top='',boat='';
+  RT.forEach(([a,b,n,c0],r)=>{
+    const A=X[a],B=X[b],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,u=(L-68)/n,o=S.own[r],nw=fresh&&e.t=='claim'&&e.r==r;
+    for(let i=0;i<n;i++){
+      const s0=34+i*u+4,s1=34+(i+1)*u-4,x1=A[0]+ux*s0,y1=A[1]+uy*s0,x2=A[0]+ux*s1,y2=A[1]+uy*s1,col=o>=0?PC[o]:c0>4?'#9fb4c0':C[c0];
+      h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#06202d" stroke-width="22" stroke-linecap="round"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="15" stroke-linecap="round" class="${nw?'pop':''}" style="animation-delay:${i*.15}s;opacity:${o>=0?1:.88}"/>`}
+    top+=`<line data-r="${r}" x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="transparent" stroke-width="40"/>`;
+    if(nw){boat=`<text font-size="40" text-anchor="middle" dominant-baseline="central">⛵<animateMotion dur="1s" path="M${A[0]} ${A[1]} L${B[0]} ${B[1]}" fill="freeze"/><animate attributeName="opacity" values="1;1;0" dur="1.1s" fill="freeze"/></text>`+
+      `<text class="fl" x="${(A[0]+B[0])/2}" y="${(A[1]+B[1])/2-20}">+${PT[n]}</text>`}
+  });
+  h+=top+X.map(([x,y],k)=>`<circle class="isl" cx="${x}" cy="${y}" r="24"/><text class="nm" x="${x}" y="${y+50}">${N[k]}</text>`).join('')+boat;
+  $('#map').innerHTML=h;
+  const my=mine();
+  $('#mid').innerHTML=`<div class="card deck${my?' ok':''}" data-i="-1">${S.deck}</div>`+
+    S.open.map((c,i)=>`<div class="card${my&&!(c==5&&S.drawn)?' ok':''}" data-i="${i}" style="background:${cc(c)}">${c>4?'★':''}</div>`).join('')+
+    `<button id="tk"${my&&!S.drawn?'':' disabled'}>＋ Билеты</button><button id="my">📜 ${S.mytk.length}</button>`;
+  $('#hand').innerHTML=(S.hand||[]).map((n,c)=>`<div class="chip${n?'':' z'}" data-h="${c}" style="background:${cc(c)}">${n}</div>`).join('');
+  let msg;
+  if(!S.on)msg=`Стол <b>${S.code}</b> · игроков ${S.pl.length}/4`;
+  else if(S.over)msg='Игра окончена';
+  else if(S.pend)msg='Выберите билеты (минимум 1)';
+  else if(S.turn==S.me)msg=S.drawn?'Возьмите вторую карту':'Ваш ход';
+  else msg='Ходит '+esc(S.pl[S.turn].name);
+  if(S.end>=0&&S.on&&!S.over)msg+=' · последний круг!';
+  $('#bar').innerHTML=`<div>${msg}</div>`+(!S.on&&S.me==0&&S.pl.length>1?'<button id="st">Начать игру</button>':'')+(S.over?'<button id="rs">Итоги</button>':'');
+  if(fresh){
+    const nm=p=>esc(S.pl[p].name);
+    if(e.t=='draw'){const src=e.i<0?$('.deck'):$(`.card[data-i="${e.i}"]`),dst=e.p==S.me?(e.c>=0&&$(`.chip[data-h="${e.c}"]`)):$(`.pl[data-p="${e.p}"]`);
+      if(src&&dst)fly(src,dst,e.c<0?'#2a5470':cc(e.c))}
+    if(e.t=='claim'){const[a,b,n]=RT[e.r];toast(`${S.pl[e.p].name}: ${N[a]} — ${N[b]} (+${PT[n]})`)}
+    if(e.t=='tdraw')toast(S.pl[e.p].name+' берёт билеты')}
+  if(S.on&&!S.over&&S.turn==S.me&&prevTurn!=S.turn&&!S.pend){toast('Ваш ход!');navigator.vibrate&&navigator.vibrate(120)}
+  prevTurn=S.turn;
+  if(S.pend){if(sk!='pend')sheet('pend','<h3>Ваши билеты</h3><p>Свяжите острова цепочкой маршрутов. Невыполненный билет отнимет очки.</p>'+
+    S.pend.map((t,x)=>`<label class="t"><input type="checkbox" data-k="${x}" checked>${M.N[t[0]]} → ${M.N[t[1]]} <b>${t[2]}</b></label>`).join('')+'<button id="kp">Оставить выбранные</button>')}
+  else if(sk=='pend')close();
+  if(S.over&&!ov){ov=1;results()}
+}
+function results(){sheet('over','<h3>Итоги</h3>'+S.pl.map((p,k)=>[p,k]).sort((a,b)=>b[0].fin-a[0].fin).map(([p],j)=>
+  `<div class="t"><div><b>${j+1}. ${esc(p.name)}</b> — ${p.fin} очк.<br><small>${(p.tr||[]).map(t=>`${t[2]>0?'✅':'❌'} ${M.N[t[0]]}→${M.N[t[1]]} ${t[2]}`).join('<br>')}</small></div></div>`).join(''))}
+function claim(r){
+  const[a,b,n,col]=M.RT[r],H=S.hand,pb=S.pl[S.me].boats;
+  if(S.own[r]>=0)return toast('Маршрут уже занят');
+  if(S.drawn)return toast('Сначала возьмите вторую карту');
+  const opts=pb<n?[]:(col<5?[col]:[0,1,2,3,4]).filter(c=>H[c]+H[5]>=n);
+  sheet('claim',`<h3>${M.N[a]} — ${M.N[b]}</h3><p>Длина ${n} · +${M.PT[n]} очк. Нужно карт: ${n}</p>`+
+    (opts.length?opts.map(c=>`<button class="cb" data-r="${r}" data-c="${c}" style="background:${cc(c)}">${CN[c]}${H[c]<n?' + универсалы':''}</button>`).join(''):`<p>${pb<n?'Не хватает паромов.':'Не хватает карт.'}</p>`))}
+document.onclick=e=>{
+  const g=s=>e.target.closest(s);let t;if(!S)return;
+  if(e.target.id=='sheet'&&sk!='pend')return close();
+  if(t=g('.cb')){act({t:'claim',r:+t.dataset.r,c:+t.dataset.c});return close()}
+  if(t=g('line[data-r]')){if(!mine())return toast(S.pend?'Сначала выберите билеты':'Сейчас не ваш ход');return claim(+t.dataset.r)}
+  if(t=g('.card.ok'))return act({t:'draw',i:+t.dataset.i});
+  if(g('#tk'))return act({t:'tdraw'});
+  if(g('#st'))return act({t:'start'});
+  if(g('#rs'))return results();
+  if(g('#kp'))return act({t:'keep',k:[...document.querySelectorAll('[data-k]:checked')].map(x=>+x.dataset.k)});
+  if(g('#my'))return sheet('my','<h3>Мои билеты</h3>'+(S.mytk.map(t=>`<div class="t">${t[3]?'✅':'⬜'} ${M.N[t[0]]} → ${M.N[t[1]]} <b>${t[2]}</b></div>`).join('')||'<p>Пока нет билетов.</p>'));
+};
+</script></body></html>
